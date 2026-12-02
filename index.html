@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aviator Strong</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0f1a;color:#fff;font-family:Arial;text-align:center}
+header{background:#111827;padding:12px;display:flex;justify-content:space-between;align-items:center}
+.logo{color:#f43f5e;font-weight:900;font-size:22px}
+.balance{background:#1f2937;padding:8px 14px;border-radius:20px}
+.game{height:300px;background:#111827;margin:15px;border-radius:15px;position:relative;overflow:hidden;border:2px solid #222}
+#plane{font-size:60px;position:absolute;left:20px;bottom:20px;transition:all .1s}
+#mult{font-size:50px;font-weight:900;color:#f43f5e;padding-top:90px}
+#status{color:#aaa}
+.controls{background:#111827;margin:15px;padding:15px;border-radius:15px}
+input,button{padding:12px;border-radius:10px;border:none;margin:5px;font-size:16px}
+input{width:140px;background:#1f2937;color:#fff;text-align:center}
+.betBtn{background:#f43f5e;color:#fff;font-weight:800;width:140px}
+.cashBtn{background:#22c55e;color:#fff;font-weight:800;width:140px}
+.auth{background:#111827;margin:15px;padding:15px;border-radius:15px}
+.auth input{width:90%}
+.history{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
+.history span{background:#1f2937;padding:6px 10px;border-radius:20px}
+</style>
+</head>
+<body>
+<header><div class="logo">✈️ AVIATOR STRONG</div><div class="balance">Balance: <b id="bal">0</b> TZS</div></header>
+<div id="authBox" class="auth">
+<h3>Ingia / Jisajili</h3>
+<input id="user" placeholder="Username"><br>
+<input id="pass" type="password" placeholder="Password"><br>
+<button class="betBtn" onclick="doAuth('register')">Jisajili</button>
+<button class="cashBtn" onclick="doAuth('login')">Ingia</button>
+<p id="authMsg"></p>
+</div>
+<div class="game"><div id="mult">1.00x</div><div id="status">Subiri round...</div><div id="plane">✈️</div></div>
+<div class="history" id="hist"></div>
+<div class="controls">
+<input id="amount" type="number" value="1000" min="100">
+<button class="betBtn" onclick="placeBet()">BET</button>
+<button class="cashBtn" onclick="cashOut()">CASHOUT</button>
+<p id="msg"></p>
+</div>
+<script>
+let socket, token=null, myBet=null, currentMult=1;
+async function doAuth(type){
+  const username=document.getElementById('user').value.trim();
+  const password=document.getElementById('pass').value.trim();
+  if(!username||!password) return alert('Jaza username na password');
+  const r=await fetch('/api/'+type,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+  const d=await r.json();
+  if(d.token||d.success){
+    if(type==='register') return document.getElementById('authMsg').innerText='Umefanikiwa kujisajili! Sasa Ingia.';
+    token=d.token||d.accessToken;
+    localStorage.setItem('token',token);
+    document.getElementById('authBox').style.display='none';
+    connect();
+  } else document.getElementById('authMsg').innerText=d.error||d.message||'Imeshindikana';
+}
+function connect(){
+  socket=io({auth:{token}});
+  socket.on('connect',()=>{document.getElementById('msg').innerText='Umeunganishwa!'});
+  socket.on('gameState',s=>{ if(s.balance!==undefined) document.getElementById('bal').innerText=s.balance; });
+  socket.on('roundStarted',()=>{ document.getElementById('status').innerText='Ndege inaruka...'; myBet=null; });
+  socket.on('multiplier',m=>{ currentMult=m; document.getElementById('mult').innerText=m.toFixed(2)+'x'; const p=document.getElementById('plane'); p.style.left=(20+m*15)+'px'; p.style.bottom=(20+m*8)+'px'; });
+  socket.on('roundEnded',d=>{ document.getElementById('status').innerText='Imelipuka @ '+d.crashPoint+'x'; document.getElementById('mult').innerText=d.crashPoint+'x'; document.getElementById('plane').style.left='20px'; document.getElementById('plane').style.bottom='20px'; addHist(d.crashPoint); });
+  socket.on('balance',b=>{ document.getElementById('bal').innerText=b; });
+  socket.on('betPlaced',d=>{ myBet=d; document.getElementById('msg').innerText='Bet imewekwa: '+d.amount; });
+  socket.on('cashoutSuccess',d=>{ document.getElementById('msg').innerText='Ume-cashout! Umepata '+d.win; if(d.balance) document.getElementById('bal').innerText=d.balance; myBet=null; });
+  socket.on('error',e=>{ document.getElementById('msg').innerText=typeof e==='string'?e:(e.message||'Error'); });
+}
+function placeBet(){ const amount=Number(document.getElementById('amount').value); if(!socket) return alert('Ingia kwanza'); socket.emit('placeBet',{amount}); }
+function cashOut(){ if(!socket||!myBet) return alert('Huna bet'); socket.emit('cashout',{multiplier:currentMult}); }
+function addHist(c){ const s=document.createElement('span'); s.innerText=c+'x'; s.style.color=c<2?'#f43f5e':c<5?'#eab308':'#22c55e'; document.getElementById('hist').prepend(s); }
+const t=localStorage.getItem('token'); if(t){ token=t; document.getElementById('authBox').style.display='none'; connect(); }
+</script>
+</body>
+</html>
