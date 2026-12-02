@@ -11,8 +11,10 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const DB = require('./db.JS');
-
-const app = express();
+const app = express();app.use(express.static(__dirname));
+app.get('/', (req, res) => {
+  res.sendFile(__dirname + '/index.html');
+});
 const server = http.createServer(app);
 const port = Number(process.env.PORT) || 3000;
 const clientOrigin = process.env.CLIENT_ORIGIN || `http://localhost:${port}`;
