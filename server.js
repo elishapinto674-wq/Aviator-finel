@@ -1,148 +1,19 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const cors = require('cors');
-
-const app = express();
-app.use(cors());
-app.use(express.json());
-app.use(express.static(__dirname));
-app.get('/', (req, res) => {
-  res.sendFile(__dirname + '/index.html');
-});
-
-const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
-
-const SECRET = process.env.JWT_SECRET || 'aviator-strong-secret-2026';
-const users = {}; // username -> { passwordHash, balance, totalWon }
-const activeBets = {}; // socketId -> { username, amount, cashedOut }
-let currentMultiplier = 1.00;
-let gamePhase = 'waiting'; // waiting | flying | crashed
-let crashPoint = 2.00;
-let roundId = 1;
-let history = [2.45, 1.24, 5.67, 1.08, 3.20, 12.45];
-
-function generateCrashPoint() {
-  const r = Math.random();
-  if (r < 0.05) return +(10 + Math.random() * 90).toFixed(2);
-  if (r < 0.20) return +(3 + Math.random() * 7).toFixed(2);
-  if (r < 0.50) return +(1.5 + Math.random() * 1.5).toFixed(2);
-  return +(1.01 + Math.random() * 0.9).toFixed(2);
-}
-
-function authMiddleware(req, res, next) {
-  const token = req.headers.authorization?.split(' ')[1];
-  if (!token) return res.status(401).json({ error: 'No token. Please login.' });
-  try { req.user = jwt.verify(token, SECRET); next(); }
-  catch { return res.status(401).json({ error: 'Invalid token. Please login again.' }); }
-}
-
-// REGISTER
-app.post('/api/register', async (req, res) => {
-  const { username, password } = req.body;
-  if (!username || !password) return res.status(400).json({ error: 'Username and password are required.' });
-  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  if (users[username.toLowerCase()]) return res.status(400).json({ error: 'Username already taken. Try another.' });
-  const hash = await bcrypt.hash(password, 10);
-  users[username.toLowerCase()] = { username, passwordHash: hash, balance: 10000, totalWon: 0 };
-  res.json({ success: true, message: 'Account created! You got 10,000 FREE bonus. Now click LOGIN.' });
-});
-
-// LOGIN
-app.post('/api/login', async (req, res) => {
-  const { username, password } = req.body;
-  const user = users[username?.toLowerCase()];
-  if (!user) return res.status(400).json({ error: 'User not found. Please register first.' });
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return res.status(400).json({ error: 'Wrong password.' });
-  const token = jwt.sign({ username: user.username }, SECRET, { expiresIn: '7d' });
-  res.json({ success: true, token, username: user.username, balance: user.balance });
-});
-
-// BALANCE + DEPOSIT + WITHDRAW
-app.get('/api/balance', authMiddleware, (req, res) => {
-  const u = users[req.user.username.toLowerCase()];
-  res.json({ balance: u.balance });
-});
-app.post('/api/deposit', authMiddleware, (req, res) => {
-  const u = users[req.user.username.toLowerCase()];
-  const amount = Number(req.body.amount);
-  if (!amount || amount < 100) return res.status(400).json({ error: 'Minimum deposit is 100' });
-  u.balance += amount;
-  res.json({ success: true, balance: u.balance, message: `Deposit successful! +${amount}` });
-});
-app.post('/api/withdraw', authMiddleware, (req, res) => {
-  const u = users[req.user.username.toLowerCase()];
-  const amount = Number(req.body.amount);
-  if (!amount || amount > u.balance) return res.status(400).json({ error: 'Insufficient balance' });
-  u.balance -= amount;
-  res.json({ success: true, balance: u.balance, message: `Withdraw request sent! ${amount}` });
-});
-
-// SOCKET GAME
-io.on('connection', (socket) => {
-  const token = socket.handshake.auth?.token;
-  let username = 'Guest';
-  if (token) { try { username = jwt.verify(token, SECRET).username; } catch {} }
-  const user = users[username.toLowerCase()];
-  socket.emit('gameState', { phase: gamePhase, multiplier: currentMultiplier, balance: user?.balance || 0, history, roundId });
-  socket.on('placeBet', ({ amount }) => {
-    if (gamePhase !== 'waiting') return socket.emit('error', 'Round already started. Wait for next round.');
-    if (!user) return socket.emit('error', 'Please login first.');
-    amount = Number(amount);
-    if (!amount || amount < 100) return socket.emit('error', 'Minimum bet is 100');
-    if (amount > user.balance) return socket.emit('error', 'Insufficient balance. Please deposit.');
-    user.balance -= amount;
-    activeBets[socket.id] = { username, amount, cashedOut: false };
-    socket.emit('betPlaced', { amount, balance: user.balance });
-    socket.emit('balance', user.balance);
-    io.emit('newBet', { username: username.slice(0,4)+'***', amount });
-  });
-  socket.on('cashout', ({ multiplier }) => {
-    const bet = activeBets[socket.id];
-    if (!bet || bet.cashedOut) return socket.emit('error', 'No active bet.');
-    if (gamePhase !== 'flying') return socket.emit('error', 'Round ended.');
-    const mult = multiplier || currentMultiplier;
-    const win = Math.floor(bet.amount * mult);
-    user.balance += win;
-    user.totalWon += win;
-    bet.cashedOut = true;
-    delete activeBets[socket.id];
-    socket.emit('cashoutSuccess', { win, multiplier: mult, balance: user.balance });
-  });
-  socket.on('disconnect', () => { delete activeBets[socket.id]; });
-});
-
-// GAME LOOP
-async function startRound() {
-  gamePhase = 'waiting';
-  currentMultiplier = 1.00;
-  crashPoint = generateCrashPoint();
-  io.emit('roundWaiting', { roundId, nextIn: 5 });
-  await new Promise(r => setTimeout(r, 5000));
-  gamePhase = 'flying';
-  io.emit('roundStarted', { roundId, crashPoint: '?' });
-  const start = Date.now();
-  const interval = setInterval(() => {
-    const elapsed = (Date.now() - start) / 1000;
-    currentMultiplier = +(1 + elapsed * 0.18 + elapsed * elapsed * 0.015).toFixed(2);
-    if (currentMultiplier >= crashPoint) {
-      clearInterval(interval);
-      gamePhase = 'crashed';
-      history.unshift(crashPoint); if (history.length > 20) history.pop();
-      io.emit('roundEnded', { crashPoint, roundId });
-      for (let id in activeBets) delete activeBets[id];
-      roundId++;
-      setTimeout(startRound, 3000);
-    } else {
-      io.emit('multiplier', currentMultiplier);
-    }
-  }, 100);
-}
-startRound();
-
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('AVIATOR STRONG running on ' + PORT));
+const express=require('express');const http=require('http');const {Server}=require('socket.io');const bcrypt=require('bcryptjs');const jwt=require('jsonwebtoken');const path=require('path');
+const app=express();const server=http.createServer(app);const io=new Server(server);
+app.use(express.json());app.use(express.static(path.join(__dirname)));
+const JWT='aviator-strong-secret-2026-change-this';let users={};let txs=[];let failedLogin={};
+let game={phase:'waiting',multiplier:1,crashPoint:2,players:{},history:[],timer:null};
+const PREFIX={Vodacom:['075','076','074'],Airtel:['078','068'],Tigo:['071','065','067'],Halotel:['062']};
+function auth(req,res,next){const h=req.headers.authorization;if(!h)return res.status(401).json({success:false,error:'Login kwanza'});try{req.user=jwt.verify(h.split(' ')[1],JWT);next();}catch(e){return res.status(401).json({success:false,error:'Token imeisha, login tena'});}}
+function checkPhone(phone,network){if(!/^07\d{8}$/.test(phone))return 'Namba lazima iwe tarakimu 10 kuanzia 07';if(!PREFIX[network]||!PREFIX[network].includes(phone.substring(0,3)))return 'Namba hii sio ya '+network;return null;}
+function makeTxId(network){const p={Vodacom:'VOD',Airtel:'AIR',Tigo:'TIG',Halotel:'HAL'}[network]||'TX';return p+'-'+Date.now().toString().slice(-6)+'-'+Math.floor(Math.random()*900+100);}
+app.post('/api/register',async(req,res)=>{const{username,password}=req.body;if(!/^[a-zA-Z0-9_]{3,20}$/.test(username||''))return res.json({success:false,error:'Username: 3-20 herufi/namba, bila space'});if(!password||password.length<6)return res.json({success:false,error:'Password min 6'});if(users[username])return res.json({success:false,error:'Jina limeshatumika'});const hash=await bcrypt.hash(password,10);users[username]={password:hash,balance:10000,created:Date.now()};const token=jwt.sign({username},JWT,{expiresIn:'24h'});res.json({success:true,message:'Register imefanikiwa! Bonus 10,000 umepewa.',token});});
+app.post('/api/login',async(req,res)=>{const{username,password}=req.body;if(failedLogin[username]&&failedLogin[username].count>=3&&Date.now()-failedLogin[username].last<60000)return res.json({success:false,error:'Umejaribu mara nyingi. Subiri 1 min.'});const u=users[username];if(!u)return res.json({success:false,error:'User hajapatikana'});const ok=await bcrypt.compare(password,u.password);if(!ok){failedLogin[username]={count:(failedLogin[username]?.count||0)+1,last:Date.now()};return res.json({success:false,error:'Password sio sahihi'});}failedLogin[username]={count:0,last:0};const token=jwt.sign({username},JWT,{expiresIn:'24h'});res.json({success:true,message:'Karibu '+username,token});});
+app.get('/api/me',auth,(req,res)=>{const u=users[req.user.username];res.json({success:true,balance:u?u.balance:0,username:req.user.username});});
+app.post('/api/deposit',auth,(req,res)=>{const{amount,phone,network}=req.body;const u=users[req.user.username];if(!network||!PREFIX[network])return res.json({success:false,error:'Chagua mtandao'});const pe=checkPhone(phone||'',network);if(pe)return res.json({success:false,error:pe});if(!amount||amount<1000||amount>1000000)return res.json({success:false,error:'Deposit 1,000 - 1,000,000'});const txId=makeTxId(network);u.balance+=Number(amount);txs.unshift({txId,username:req.user.username,type:'deposit',network,phone,amount,status:'SUCCESS',time:new Date().toISOString()});res.json({success:true,message:network+' Deposit ya '+Number(amount).toLocaleString()+' imetumwa! ',balance:u.balance,txId});});
+app.post('/api/withdraw',auth,(req,res)=>{const{amount,phone,network}=req.body;const u=users[req.user.username];if(!network||!PREFIX[network])return res.json({success:false,error:'Chagua mtandao'});const pe=checkPhone(phone||'',network);if(pe)return res.json({success:false,error:pe});if(!amount||amount<5000||amount>500000)return res.json({success:false,error:'Withdraw 5,000 - 500,000'});if(u.balance<amount)return res.json({success:false,error:'Balance haitoshi. Balance yako: '+u.balance});const txId=makeTxId(network);u.balance-=Number(amount);txs.unshift({txId,username:req.user.username,type:'withdraw',network,phone,amount,status:'PENDING',time:new Date().toISOString()});res.json({success:true,message:network+' Withdraw ya '+Number(amount).toLocaleString()+' imetumwa! Itaingia ndani ya dakika 5.',balance:u.balance,txId});});
+app.get('/api/transactions',auth,(req,res)=>{res.json({success:true,txs:txs.filter(t=>t.username===req.user.username).slice(0,20)});});
+function startRound(){game.phase='waiting';game.multiplier=1;game.crashPoint=1.2+Math.random()*8;game.players={};io.emit('gameState',game);setTimeout(()=>{game.phase='flying';let start=Date.now();game.timer=setInterval(()=>{let t=(Date.now()-start)/1000;game.multiplier=1+Math.pow(t,1.5)*0.15;io.emit('gameState',game);if(game.multiplier>=game.crashPoint){clearInterval(game.timer);game.phase='crashed';game.history.unshift(game.crashPoint);io.emit('gameState',game);io.emit('history',game.history);setTimeout(startRound,5000);}},100);},4000);}
+io.on('connection',(s)=>{s.emit('gameState',game);s.emit('history',game.history);s.on('placeBet',(d)=>{try{const u=jwt.verify(d.token,JWT);const user=users[u.username];if(!user||user.balance<d.amount)return s.emit('betResult',{success:false,error:'Balance haitoshi'});if(game.phase!=='waiting')return s.emit('betResult',{success:false,error:'Round imeshaanza'});if(d.amount<100)return s.emit('betResult',{success:false,error:'Min bet 100'});user.balance-=d.amount;game.players[u.username]={amount:d.amount};s.emit('betResult',{success:true,balance:user.balance});}catch(e){s.emit('betResult',{success:false,error:'Login kwanza'});}});s.on('cashOut',(d)=>{try{const u=jwt.verify(d.token,JWT);const user=users[u.username];const bet=game.players[u.username];if(!bet)return s.emit('cashoutResult',{success:false,error:'Huna bet'});if(game.phase!=='flying')return s.emit('cashoutResult',{success:false,error:'Si wakati wa cashout'});const win=Math.floor(bet.amount*game.multiplier);user.balance+=win;delete game.players[u.username];s.emit('cashoutResult',{success:true,win,balance:user.balance});}catch(e){s.emit('cashoutResult',{success:false,error:'Login kwanza'});}});});
+app.get('/',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));
+const PORT=process.env.PORT||3000;server.listen(PORT,()=>console.log('AVIATOR STRONG running '+PORT));startRound();
