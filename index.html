@@ -1,80 +1,52 @@
 <!DOCTYPE html>
-<html lang="sw">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aviator Strong</title>
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AVIATOR STRONG - Play & Win</title><script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b0f1a;color:#fff;font-family:Arial;text-align:center}
-header{background:#111827;padding:12px;display:flex;justify-content:space-between;align-items:center}
-.logo{color:#f43f5e;font-weight:900;font-size:22px}
-.balance{background:#1f2937;padding:8px 14px;border-radius:20px}
-.game{height:300px;background:#111827;margin:15px;border-radius:15px;position:relative;overflow:hidden;border:2px solid #222}
-#plane{font-size:60px;position:absolute;left:20px;bottom:20px;transition:all .1s}
-#mult{font-size:50px;font-weight:900;color:#f43f5e;padding-top:90px}
-#status{color:#aaa}
-.controls{background:#111827;margin:15px;padding:15px;border-radius:15px}
-input,button{padding:12px;border-radius:10px;border:none;margin:5px;font-size:16px}
-input{width:140px;background:#1f2937;color:#fff;text-align:center}
-.betBtn{background:#f43f5e;color:#fff;font-weight:800;width:140px}
-.cashBtn{background:#22c55e;color:#fff;font-weight:800;width:140px}
-.auth{background:#111827;margin:15px;padding:15px;border-radius:15px}
-.auth input{width:90%}
-.history{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
-.history span{background:#1f2937;padding:6px 10px;border-radius:20px}
-</style>
-</head>
-<body>
-<header><div class="logo">✈️ AVIATOR STRONG</div><div class="balance">Balance: <b id="bal">0</b> TZS</div></header>
-<div id="authBox" class="auth">
-<h3>Ingia / Jisajili</h3>
-<input id="user" placeholder="Username"><br>
-<input id="pass" type="password" placeholder="Password"><br>
-<button class="betBtn" onclick="doAuth('register')">Jisajili</button>
-<button class="cashBtn" onclick="doAuth('login')">Ingia</button>
-<p id="authMsg"></p>
-</div>
-<div class="game"><div id="mult">1.00x</div><div id="status">Subiri round...</div><div id="plane">✈️</div></div>
-<div class="history" id="hist"></div>
-<div class="controls">
-<input id="amount" type="number" value="1000" min="100">
-<button class="betBtn" onclick="placeBet()">BET</button>
-<button class="cashBtn" onclick="cashOut()">CASHOUT</button>
-<p id="msg"></p>
-</div>
+*{box-sizing:border-box;margin:0}body{background:#0a0a0a;color:#fff;font-family:Arial}
+.top{display:flex;justify-content:space-between;align-items:center;background:#161616;padding:10px 14px}
+.logo{color:#e11d48;font-weight:900;font-size:20px}.logo span{color:#fff}
+.bal{background:#262626;padding:7px 12px;border-radius:20px;font-weight:700}.bal b{color:#22c55e}
+.hist{display:flex;gap:6px;overflow-x:auto;padding:10px;background:#111}
+.hist span{background:#1f1f1f;padding:6px 11px;border-radius:20px;font-weight:700;font-size:13px}
+.main{display:flex;gap:10px;padding:10px;flex-wrap:wrap}
+.game{flex:2;min-width:300px;background:#000;border-radius:16px;position:relative;height:340px;overflow:hidden;border:1px solid #222}
+#canvas{position:absolute;inset:0;width:100%;height:100%}
+#mult{position:absolute;top:35%;left:0;right:0;text-align:center;font-size:56px;font-weight:900}
+#mult small{font-size:16px;color:#aaa}
+#plane{position:absolute;font-size:44px;z-index:2}
+#status{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#aaa;font-size:13px}
+.side{flex:1;min-width:260px;background:#161616;border-radius:16px;padding:12px}
+.side h3{font-size:14px;margin-bottom:8px;color:#fbbf24}
+.betRow{display:flex;justify-content:space-between;background:#262626;padding:8px 10px;border-radius:10px;margin:5px 0;font-size:13px}
+.betRow b{color:#22c55e}
+.controls{display:flex;gap:10px;padding:10px;flex-wrap:wrap}
+.betBox{flex:1;min-width:280px;background:#161616;border-radius:16px;padding:14px;text-align:center}
+.betBox input{width:100%;padding:13px;border-radius:12px;border:none;background:#262626;color:#fff;font-size:18px;text-align:center;margin:8px 0}
+.btn{width:100%;padding:16px;border:none;border-radius:14px;font-size:19px;font-weight:900;cursor:pointer}
+.bet{background:#e11d48;color:#fff}.cash{background:#22c55e;color:#fff}
+.auto{display:flex;gap:6px;margin-top:8px}.auto button{flex:1;padding:8px;border-radius:20px;border:1px solid #333;background:#262626;color:#fff}
+.auth{background:#161616;margin:10px;padding:16px;border-radius:16px;text-align:center}
+.auth input{width:100%;padding:12px;margin:5px 0;border-radius:10px;border:none;background:#262626;color:#fff}
+.auth button{padding:12px 20px;border:none;border-radius:10px;font-weight:800;margin:5px}
+.wallet{display:flex;gap:8px;justify-content:center;margin:10px}.wallet button{padding:10px 18px;border:none;border-radius:20px;font-weight:800}
+</style></head><body>
+<div class="top"><div class="logo">✈️ AVIATOR <span>STRONG</span></div><div class="bal">💰 <b id="bal">0.00</b></div></div>
+<div class="hist" id="hist"></div>
+<div id="authBox" class="auth"><h3>Welcome! Login to Play</h3><input id="user" placeholder="Username"><input id="pass" type="password" placeholder="Password"><br><button style="background:#e11d48;color:#fff" onclick="doAuth('register')">REGISTER</button><button style="background:#22c55e;color:#fff" onclick="doAuth('login')">LOGIN</button><p id="authMsg" style="color:#fbbf24;margin-top:8px"></p></div>
+<div class="wallet"><button style="background:#22c55e;color:#fff" onclick="alert('Deposit coming soon - M-Pesa / Crypto')">+ DEPOSIT</button><button style="background:#f59e0b;color:#000" onclick="alert('Withdraw coming soon')">WITHDRAW</button></div>
+<div class="main"><div class="game"><canvas id="canvas"></canvas><div id="mult">1.00x<small><br>WAITING FOR NEXT ROUND</small></div><div id="plane">✈️</div><div id="status">● LIVE • 124 Players Online</div></div>
+<div class="side"><h3>🔴 LIVE BETS</h3><div id="liveBets"><div class="betRow"><span>elisha***</span><span>5,000</span><b>2.45x</b></div><div class="betRow"><span>juma***</span><span>2,000</span><b>1.80x</b></div><div class="betRow"><span>neema***</span><span>10,000</span><b>3.20x</b></div><div class="betRow"><span>baraka***</span><span>1,000</span><b>5.10x</b></div></div><p style="font-size:12px;color:#888;margin-top:10px">Today Winners: <b style="color:#22c55e">245,000</b> • Biggest Win: <b style="color:#fbbf24">89.45x</b></p></div></div>
+<div class="controls"><div class="betBox"><div style="display:flex;justify-content:space-between"><span>BET 1</span><span style="color:#22c55e">Auto Cashout: 2.00x</span></div><input id="amount" type="number" value="1000"><button id="betBtn" class="btn bet" onclick="placeBet()">BET • 1,000</button><div class="auto"><button onclick="setAmt(500)">500</button><button onclick="setAmt(1000)">1,000</button><button onclick="setAmt(5000)">5,000</button><button onclick="setAmt(10000)">10,000</button></div><p id="msg" style="margin-top:8px;color:#fbbf24"></p></div>
+<div class="betBox"><div style="display:flex;justify-content:space-between"><span>BET 2</span><span style="color:#22c55e">Auto Cashout: 3.00x</span></div><input id="amount2" type="number" value="2000"><button class="btn cash" onclick="cashOut()">💰 CASHOUT</button><div class="auto"><button onclick="setAmt2(1000)">1,000</button><button onclick="setAmt2(2000)">2,000</button><button onclick="setAmt2(5000)">5,000</button><button onclick="setAmt2(20000)">20,000</button></div></div></div>
 <script>
-let socket, token=null, myBet=null, currentMult=1;
-async function doAuth(type){
-  const username=document.getElementById('user').value.trim();
-  const password=document.getElementById('pass').value.trim();
-  if(!username||!password) return alert('Jaza username na password');
-  const r=await fetch('/api/'+type,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
-  const d=await r.json();
-  if(d.token||d.success){
-    if(type==='register') return document.getElementById('authMsg').innerText='Umefanikiwa kujisajili! Sasa Ingia.';
-    token=d.token||d.accessToken;
-    localStorage.setItem('token',token);
-    document.getElementById('authBox').style.display='none';
-    connect();
-  } else document.getElementById('authMsg').innerText=d.error||d.message||'Imeshindikana';
-}
-function connect(){
-  socket=io({auth:{token}});
-  socket.on('connect',()=>{document.getElementById('msg').innerText='Umeunganishwa!'});
-  socket.on('gameState',s=>{ if(s.balance!==undefined) document.getElementById('bal').innerText=s.balance; });
-  socket.on('roundStarted',()=>{ document.getElementById('status').innerText='Ndege inaruka...'; myBet=null; });
-  socket.on('multiplier',m=>{ currentMult=m; document.getElementById('mult').innerText=m.toFixed(2)+'x'; const p=document.getElementById('plane'); p.style.left=(20+m*15)+'px'; p.style.bottom=(20+m*8)+'px'; });
-  socket.on('roundEnded',d=>{ document.getElementById('status').innerText='Imelipuka @ '+d.crashPoint+'x'; document.getElementById('mult').innerText=d.crashPoint+'x'; document.getElementById('plane').style.left='20px'; document.getElementById('plane').style.bottom='20px'; addHist(d.crashPoint); });
-  socket.on('balance',b=>{ document.getElementById('bal').innerText=b; });
-  socket.on('betPlaced',d=>{ myBet=d; document.getElementById('msg').innerText='Bet imewekwa: '+d.amount; });
-  socket.on('cashoutSuccess',d=>{ document.getElementById('msg').innerText='Ume-cashout! Umepata '+d.win; if(d.balance) document.getElementById('bal').innerText=d.balance; myBet=null; });
-  socket.on('error',e=>{ document.getElementById('msg').innerText=typeof e==='string'?e:(e.message||'Error'); });
-}
-function placeBet(){ const amount=Number(document.getElementById('amount').value); if(!socket) return alert('Ingia kwanza'); socket.emit('placeBet',{amount}); }
-function cashOut(){ if(!socket||!myBet) return alert('Huna bet'); socket.emit('cashout',{multiplier:currentMult}); }
-function addHist(c){ const s=document.createElement('span'); s.innerText=c+'x'; s.style.color=c<2?'#f43f5e':c<5?'#eab308':'#22c55e'; document.getElementById('hist').prepend(s); }
-const t=localStorage.getItem('token'); if(t){ token=t; document.getElementById('authBox').style.display='none'; connect(); }
-</script>
-</body>
-</html>
+let socket,token=null,myBet=null,currentMult=1,pts=[];
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+function draw(){canvas.width=canvas.offsetWidth;canvas.height=canvas.offsetHeight;ctx.clearRect(0,0,canvas.width,canvas.height);if(pts.length>1){ctx.beginPath();ctx.strokeStyle='#e11d48';ctx.lineWidth=3;pts.forEach((p,i)=>{let x=p[0]*canvas.width,y=canvas.height-p[1]*canvas.height;if(i==0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();}}
+function setAmt(v){document.getElementById('amount').value=v;document.getElementById('betBtn').innerText='BET • '+v.toLocaleString()}function setAmt2(v){document.getElementById('amount2').value=v}
+async function doAuth(type){const username=document.getElementById('user').value.trim(),password=document.getElementById('pass').value.trim();if(!username||!password)return alert('Fill username and password');const r=await fetch('/api/'+type,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});const d=await r.json();if(d.token||d.success){if(type==='register')return document.getElementById('authMsg').innerText='Success! Now click LOGIN';token=d.token||d.accessToken;localStorage.setItem('token',token);document.getElementById('authBox').style.display='none';connect()}else document.getElementById('authMsg').innerText=d.error||d.message||'Failed - try another username'}
+function connect(){socket=io({auth:{token}});socket.on('gameState',s=>{if(s.balance!==undefined)document.getElementById('bal').innerText=Number(s.balance).toLocaleString()});socket.on('roundStarted',()=>{pts=[];document.getElementById('mult').innerHTML='1.00x<small><br>ROUND IN PROGRESS</small>';document.getElementById('mult').style.color='#fff'});socket.on('multiplier',m=>{currentMult=m;document.getElementById('mult').innerHTML=m.toFixed(2)+'x';document.getElementById('mult').style.color=m<2?'#fff':m<5?'#fbbf24':'#22c55e';const p=document.getElementById('plane');p.style.left=(20+m*18)+'px';p.style.bottom=(300-m*10)+'px';pts.push([m/10,m/10]);draw()});socket.on('roundEnded',d=>{document.getElementById('mult').innerHTML=d.crashPoint+'x<small><br>💥 FLEW AWAY!</small>';document.getElementById('mult').style.color='#e11d48';addHist(d.crashPoint)});socket.on('balance',b=>document.getElementById('bal').innerText=Number(b).toLocaleString());socket.on('betPlaced',d=>{myBet=d;document.getElementById('msg').innerText='Bet placed: '+d.amount});socket.on('cashoutSuccess',d=>{document.getElementById('msg').innerText='🎉 Cashout! You won '+d.win;if(d.balance)document.getElementById('bal').innerText=Number(d.balance).toLocaleString();myBet=null});socket.on('error',e=>document.getElementById('msg').innerText=typeof e==='string'?e:(e.message||'Error'))}
+function placeBet(){const amount=Number(document.getElementById('amount').value);if(!socket)return alert('Login first');socket.emit('placeBet',{amount})}function cashOut(){if(!socket||!myBet)return alert('No active bet');socket.emit('cashout',{multiplier:currentMult})}
+function addHist(c){const s=document.createElement('span');s.innerText=c+'x';s.style.color=c<2?'#94a3b8':c<5?'#22c55e':c<10?'#a855f7':'#e11d48';document.getElementById('hist').prepend(s)}
+[1.24,2.45,5.67,1.08,3.20,12.45,1.89].forEach(addHist);
+const t=localStorage.getItem('token');if(t){token=t;document.getElementById('authBox').style.display='none';connect()}
+</script></body></html>
