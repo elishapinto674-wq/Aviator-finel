@@ -1,5 +1,5 @@
 {
-  "name": "aviator-1",
+  "name": "aviator-strong",
   "version": "1.0.0",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
